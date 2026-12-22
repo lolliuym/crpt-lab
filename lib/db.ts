@@ -1,0 +1,31 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+// Реальные и демо-данные физически разделены: у каждого режима свой каталог и своя база.
+export const MODE: 'real' | 'demo' = process.env.DATA_MODE === 'demo' ? 'demo' : 'real';
+export const DATA_DIR = join(process.env.DATA_DIR ?? join(process.cwd(), 'data'), MODE);
+mkdirSync(join(DATA_DIR, 'runs'), { recursive: true });
+export const db = new DatabaseSync(join(DATA_DIR, 'crpt.db'));
+db.exec(`PRAGMA busy_timeout=8000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+CREATE TABLE IF NOT EXISTS candles(symbol TEXT, tf TEXT, t INTEGER, o REAL, h REAL, l REAL, c REAL, v REAL, PRIMARY KEY(symbol,tf,t)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, engine TEXT, started_at INTEGER, finished_at INTEGER, n_configs INTEGER, status TEXT, meta TEXT);
+CREATE TABLE IF NOT EXISTS strategies(id TEXT PRIMARY KEY, run_id TEXT, family TEXT, params TEXT, is_metrics TEXT, oos_metrics TEXT, dsr REAL, pbo REAL, wf_folds TEXT, status TEXT CHECK(status IN('ACTIVE','REJECTED','DISABLED')));
+CREATE TABLE IF NOT EXISTS positions(id INTEGER PRIMARY KEY, strategy_id TEXT, bucket TEXT, symbol TEXT, side TEXT, size REAL, entry_px REAL, mark_px REAL, leverage REAL, margin REAL, upnl REAL DEFAULT 0, status TEXT, opened_at INTEGER, meta TEXT);
+CREATE TABLE IF NOT EXISTS trades(id INTEGER PRIMARY KEY, strategy_id TEXT, bucket TEXT, symbol TEXT, side TEXT, entry_ts INTEGER, exit_ts INTEGER, entry_px REAL, exit_px REAL, size REAL, pnl REAL, mfe REAL, mae REAL, exit_reason TEXT);
+CREATE TABLE IF NOT EXISTS funding(symbol TEXT, ts INTEGER, rate REAL, mark_price REAL, PRIMARY KEY(symbol,ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS universe_snapshots(symbol TEXT, date TEXT, listed INTEGER, delisted INTEGER, quote_volume REAL, PRIMARY KEY(symbol,date)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS l2_depth(symbol TEXT, ts INTEGER, bids TEXT, asks TEXT, PRIMARY KEY(symbol,ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS features(symbol TEXT, name TEXT, ts INTEGER, value REAL, PRIMARY KEY(symbol,name,ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS risk_events(id INTEGER PRIMARY KEY, ts INTEGER, type TEXT, value REAL, threshold REAL, action_taken TEXT);
+CREATE TABLE IF NOT EXISTS kill_switches(id INTEGER PRIMARY KEY, ts INTEGER, trigger TEXT, portfolio_state TEXT);
+CREATE TABLE IF NOT EXISTS equity(ts INTEGER PRIMARY KEY, equity REAL);
+CREATE TABLE IF NOT EXISTS fills(id INTEGER PRIMARY KEY, ts INTEGER, venue TEXT, symbol TEXT, side TEXT, expected_px REAL, fill_px REAL, req_qty REAL, fill_qty REAL, latency_ms REAL);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts INTEGER, action TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, type TEXT, params TEXT, status TEXT, created_at INTEGER, started_at INTEGER, finished_at INTEGER, result TEXT, error TEXT, attempts INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);`);
+export const all = <T = any>(sql: string, ...p: any[]) => db.prepare(sql).all(...p) as T[];
+export const get = <T = any>(sql: string, ...p: any[]) => db.prepare(sql).get(...p) as T | undefined;
+export const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
+export const kvGet = <T>(k: string, d: T): T => { const r = get<{ v: string }>('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; };
+export const kvSet = (k: string, v: unknown) => run('INSERT INTO kv VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, JSON.stringify(v));
+export function tx<T>(f: () => T): T { db.exec('BEGIN IMMEDIATE'); try { const r = f(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } }
