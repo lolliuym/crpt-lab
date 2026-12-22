@@ -1,0 +1,17 @@
+# VPS: Caddy сам выпускает HTTPS-сертификат для DOMAIN. Запуск: docker compose up -d --build
+services:
+  app:
+    build: .
+    restart: always
+    env_file: .env
+    environment: { GATEWAY_PORT: "81", TRUST_PROXY: "1" }
+    volumes: [data:/data]
+    expose: ["81"]
+  caddy:
+    image: caddy:2
+    restart: always
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:?Укажите DOMAIN в .env} --to app:81
+    volumes: [caddy:/data]
+    depends_on: [app]
+volumes: { data: {}, caddy: {} }
