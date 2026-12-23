@@ -21,7 +21,7 @@ Caddy сам выпускает HTTPS-сертификат. **Render**: New → 
 
 Без `ADMIN_TOKEN` в реальном режиме доступен только просмотр. `DATA_MODE=real` берёт данные бирж и при их недоступности возвращает ошибку. Синтетика включается только явно (`demo`) и хранится в отдельной базе.
 
-**Простая страница через Serveo**: `./scripts/tunnel.sh` раздаёт `site/` на https://crypto-lab.serveousercontent.com, пока скрипт работает. Нужны `python3` и SSH-ключ, добавленный в Serveo.
+**Простая страница через Serveo**: `./scripts/tunnel.sh` раздаёт `site/` на https://crypto-lab.serveousercontent.com, пока скрипт работает. С флагом `--auto-update` новые коммиты текущей ветки подтягиваются с GitHub раз в 30 секунд. Нужны `python3` и SSH-ключ, добавленный в Serveo.
 
 ## Устройство
 
